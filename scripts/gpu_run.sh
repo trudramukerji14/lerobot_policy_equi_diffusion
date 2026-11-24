@@ -39,6 +39,9 @@ if [ -z "${NUM_WORKERS:-}" ]; then
 fi
 # Run the eval episodes of each in-training eval in parallel (one ~3 min episode vs 10 in series).
 EVAL_BATCH_SIZE="${EVAL_BATCH_SIZE:-${EVAL_EPISODES}}"
+# Each checkpoint is ~4.9GB (3GB of it optimizer state), so 10 of them overflow a 50GB pod disk.
+# Keep training_state only for the newest N checkpoints (older ones stay usable for eval). "" keeps all.
+KEEP_STATE="${KEEP_STATE:-1}"
 POLICY="${POLICY:-diffusion}"
 AUTO_SHUTDOWN="${AUTO_SHUTDOWN:-0}"
 # Resume a previous session: RESUME=<.../checkpoints/<step>/pretrained_model> with the same JOB/STEPS.
@@ -66,6 +69,7 @@ CMD="env ${PODENV} uv run python train.py \
   ${RESIZE:+--resize-shape ${RESIZE} --crop-ratio ${CROP_RATIO}} \
   --env-task metaworld-push-v3 --env-eval-freq ${EVAL_FREQ} --eval-episodes ${EVAL_EPISODES} \
   --eval-batch-size ${EVAL_BATCH_SIZE} --no-eval-async-envs \
+  ${KEEP_STATE:+--keep-training-state ${KEEP_STATE}} \
   --job-name ${JOB} ${RUN_FLAGS} 2>&1 | tee ${TEE_FLAGS} ${LOG}"
 
 if [ "${AUTO_SHUTDOWN}" = "1" ]; then
