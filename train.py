@@ -25,6 +25,22 @@ from lerobot.policies.factory import make_policy_config
 from lerobot.scripts import lerobot_train
 
 
+def _prune_old_training_state(keep_last):
+    """After each checkpoint save, delete `training_state/` (optimizer etc., ~3GB) from all but the newest
+    `keep_last` checkpoints. Their `pretrained_model/` stays, so they remain usable for eval, but they
+    can no longer be resumed from. Hooks lerobot_train's call to update_last_checkpoint, which runs
+    right after each save."""
+    original = lerobot_train.update_last_checkpoint
+
+    def wrapper(checkpoint_dir):
+        original(checkpoint_dir)
+        steps = sorted(d for d in Path(checkpoint_dir).parent.iterdir() if d.is_dir() and not d.is_symlink())
+        for old in steps[:-keep_last] if keep_last > 0 else steps:
+            shutil.rmtree(old / "training_state", ignore_errors=True)
+
+    lerobot_train.update_last_checkpoint = wrapper
+
+
 def start_training(
     repo_id="lerobot/pusht",
     root=None,
@@ -52,6 +68,7 @@ def start_training(
     eval_batch_size=1,
     eval_max_episode_steps=None,
     resume_from=None,
+    keep_training_state=None,
     eval_async_envs=True,
 ):
     if resume_from:
@@ -127,6 +144,8 @@ def start_training(
         train_config.optimizer = policy.get_optimizer_preset()
         train_config.scheduler = policy.get_scheduler_preset()
 
+    if keep_training_state is not None:
+        _prune_old_training_state(keep_training_state)
     lerobot_train.train(train_config)
     return output_dir / "checkpoints" / "last" / "pretrained_model"
 
@@ -172,6 +191,9 @@ if __name__ == "__main__":
     p.add_argument("--resume", default=None, metavar="CKPT",
                    help="resume from a checkpoint's pretrained_model dir or train_config.json; "
                         "use the same --job-name/--output-dir/--steps, and not --overwrite")
+    p.add_argument("--keep-training-state", type=int, default=None, metavar="N",
+                   help="keep optimizer/scheduler state (training_state/, ~3GB) only for the newest N "
+                        "checkpoints; older ones keep pretrained_model/ but can't be resumed (default: keep all)")
     a = p.parse_args()
     episodes = list(range(a.episodes[0], a.episodes[1] + 1)) if a.episodes else None
 
@@ -185,5 +207,6 @@ if __name__ == "__main__":
         eval_episodes=a.eval_episodes, resize_shape=a.resize_shape, crop_ratio=a.crop_ratio,
         eval_batch_size=a.eval_batch_size, eval_max_episode_steps=a.eval_max_episode_steps,
         resume_from=a.resume, eval_async_envs=a.eval_async_envs,
+        keep_training_state=a.keep_training_state,
     )
     print(f"Checkpoint: {ckpt}")
