@@ -58,7 +58,7 @@ LOG="outputs/${JOB}.log"
 
 # Pod fixes: single-threaded BLAS (OpenBLAS spawned 64 threads/process and hit pids.max), headless EGL
 # rendering for MetaWorld, and in-process eval envs (async workers crashed on the pod).
-PODENV="OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 MUJOCO_GL=${MUJOCO_GL:-egl}"
+PODENV="HF_XET_HIGH_PERFORMANCE=${HF_XET_HIGH_PERFORMANCE:-1} OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 MUJOCO_GL=${MUJOCO_GL:-egl}"
 
 CMD="env ${PODENV} uv run python train.py \
   --repo-id lerobot/metaworld_mt50 --episodes 2000 2049 \
